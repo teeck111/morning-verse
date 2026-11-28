@@ -1,0 +1,13 @@
+[
+  {
+    "date": "2026-11-28",
+    "title": "First Light",
+    "author": "Morning Verse Seed",
+    "lines": [
+      "Before the kettle hums, before the street awakes,",
+      "a quiet stanza waits in the mountain dark,",
+      "reminder that the day is still unwritten."
+    ],
+    "source": "Initial Seed (run GitHub Action to fetch from PoetryDB)"
+  }
+]
