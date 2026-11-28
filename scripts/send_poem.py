@@ -101,6 +101,35 @@ def format_sms_body(poem: dict, max_chars: int = 1200, site_url: str = "") -> st
     return f"{header}" + "\n".join(kept_lines) + f"{ellipsis}{footer}"
 
 
+def send_ntfy(poem: dict, body: str, site_url: str = "") -> None:
+    topic = (os.environ.get("NTFY_TOPIC") or "").strip()
+    base_url = (os.environ.get("NTFY_URL") or "https://ntfy.sh").strip().rstrip("/")
+    if not topic:
+        raise RuntimeError("NTFY_TOPIC is not set.")
+
+    url = f"{base_url}/{topic}"
+    title_raw = f"{poem['title']} - {poem['author']}"
+    safe_title = title_raw.encode("latin-1", errors="ignore").decode("latin-1").strip() or "Morning Verse"
+
+    headers = {
+        "Title": safe_title,
+        "Tags": "sunny,scroll",
+        "Content-Type": "text/plain; charset=utf-8",
+    }
+    if site_url:
+        headers["Click"] = site_url
+
+    req = urllib.request.Request(
+        url,
+        data=body.encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        if resp.status >= 400:
+            raise RuntimeError(f"ntfy returned HTTP {resp.status}")
+
+
 def send_email(subject: str, body: str) -> None:
     smtp_host = (os.environ.get("SMTP_HOST") or "smtp.gmail.com").strip()
     smtp_port = int((os.environ.get("SMTP_PORT") or "587").strip())
@@ -215,9 +244,27 @@ def main() -> int:
         json.dumps(updated_archive, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
 
-    subject = os.environ.get("EMAIL_SUBJECT", "").strip()
-    send_email(subject=subject, body=sms_body)
-    print(f"Sent '{poem['title']}' by {poem['author']} for {today_str} ({len(sms_body)} chars).")
+    ntfy_topic = (os.environ.get("NTFY_TOPIC") or "").strip()
+    has_email = all(
+        (os.environ.get(k) or "").strip()
+        for k in ("SMTP_USER", "SMTP_PASS", "RECIPIENT_EMAIL")
+    )
+
+    if not ntfy_topic and not has_email:
+        raise RuntimeError(
+            "No delivery method configured. Set NTFY_TOPIC (recommended) or "
+            "SMTP_USER + SMTP_PASS + RECIPIENT_EMAIL."
+        )
+
+    if ntfy_topic:
+        send_ntfy(poem=poem, body=sms_body, site_url=site_url)
+        print(f"Sent ntfy push for '{poem['title']}' by {poem['author']} ({len(sms_body)} chars).")
+
+    if has_email:
+        subject = (os.environ.get("EMAIL_SUBJECT") or "Morning Verse").strip()
+        send_email(subject=subject, body=sms_body)
+        print(f"Sent email for '{poem['title']}' by {poem['author']} for {today_str} ({len(sms_body)} chars).")
+
     return 0
 
 
