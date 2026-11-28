@@ -102,12 +102,12 @@ def format_sms_body(poem: dict, max_chars: int = 1200, site_url: str = "") -> st
 
 
 def send_email(subject: str, body: str) -> None:
-    smtp_host = os.environ.get("SMTP_HOST", "smtp.gmail.com").strip()
-    smtp_port = int(os.environ.get("SMTP_PORT", "587").strip())
-    smtp_user = os.environ.get("SMTP_USER", "").strip()
-    smtp_pass = os.environ.get("SMTP_PASS", "").strip()
-    recipient_raw = os.environ.get("RECIPIENT_EMAIL", "").strip()
-    sender = os.environ.get("SENDER_EMAIL", smtp_user).strip()
+    smtp_host = (os.environ.get("SMTP_HOST") or "smtp.gmail.com").strip()
+    smtp_port = int((os.environ.get("SMTP_PORT") or "587").strip())
+    smtp_user = (os.environ.get("SMTP_USER") or "").strip()
+    smtp_pass = (os.environ.get("SMTP_PASS") or "").strip()
+    recipient_raw = (os.environ.get("RECIPIENT_EMAIL") or "").strip()
+    sender = (os.environ.get("SENDER_EMAIL") or smtp_user).strip()
 
     if not all([smtp_user, smtp_pass, recipient_raw]):
         raise RuntimeError(
@@ -123,17 +123,24 @@ def send_email(subject: str, body: str) -> None:
         msg["Subject"] = subject
     msg.set_content(body)
 
-    if smtp_port == 465:
-        with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=20) as server:
-            server.login(smtp_user, smtp_pass)
-            server.send_message(msg)
-    else:
-        with smtplib.SMTP(smtp_host, smtp_port, timeout=20) as server:
-            server.ehlo()
-            server.starttls()
-            server.ehlo()
-            server.login(smtp_user, smtp_pass)
-            server.send_message(msg)
+    try:
+        if smtp_port == 465:
+            with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=20) as server:
+                server.login(smtp_user, smtp_pass)
+                server.send_message(msg)
+        else:
+            with smtplib.SMTP(smtp_host, smtp_port, timeout=20) as server:
+                server.ehlo()
+                server.starttls()
+                server.ehlo()
+                server.login(smtp_user, smtp_pass)
+                server.send_message(msg)
+    except smtplib.SMTPException as exc:
+        raise RuntimeError(
+            f"SMTP error connecting to {smtp_host}:{smtp_port} as '{smtp_user}': {exc}. "
+            "If using Gmail, ensure SMTP_USER is your full email address and SMTP_PASS is a "
+            "16-character Gmail App Password (not your regular account password)."
+        ) from exc
 
 
 def main() -> int:
